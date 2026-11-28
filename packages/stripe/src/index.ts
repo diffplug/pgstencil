@@ -5,7 +5,15 @@ import { token, type Time, type RandomSource } from 'pgstencil';
 import type { BillingDB } from './db.ts';
 export type { BillingDB } from './db.ts';
 export { Stripe };
+/** The API version the installed `stripe` SDK sends its requests at. */
 export const STRIPE_API_VERSION = Stripe.API_VERSION;
+/**
+ * The Stripe API major release whose webhook events `verifyWebhook` accepts,
+ * at any of its monthly versions (`YYYY-MM-DD.endive`). Stripe's versions
+ * within a major release add fields and break none. Moving to another major
+ * release is a breaking change for every application's webhook endpoint.
+ */
+export const STRIPE_API_RELEASE = 'endive';
 /** Several Stripe Prices for one plan, and the server-side choice of which one checkout offers. */
 export interface PlanPrices {
   /** Every Price that grants this plan: the one offered now, earlier ones, and any later steps. */
@@ -1077,7 +1085,7 @@ export class Billing<P extends string = string> {
     }
     if (
       event.livemode !== this.config.live ||
-      event.api_version !== STRIPE_API_VERSION ||
+      !event.api_version?.endsWith(`.${STRIPE_API_RELEASE}`) ||
       event.account
     )
       throw new BillingError('Unexpected Stripe event configuration.', 400);

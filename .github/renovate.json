@@ -76,6 +76,13 @@
       "respectLatest": false
     },
     {
+      "description": "A stripe minor or patch only moves the SDK within a Stripe API major release, whose webhooks verifyWebhook already accepts, so it is routine. A stripe major follows a new major release: tests/unit/stripe-api-version.test.ts fails until STRIPE_API_RELEASE moves in the same PR, a breaking change for every application's webhook endpoint (BILLING.md -> Moving to a new Stripe API version)",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["stripe"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
       "matchManagers": ["npm"],
       "matchUpdateTypes": ["patch"],
       "minimumReleaseAge": "1 day"

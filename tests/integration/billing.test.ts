@@ -8,6 +8,7 @@ import { connectDatabase } from '../../packages/pgstencil/src/database.ts';
 import {
   Billing,
   BillingError,
+  EARLIEST_STRIPE_API_VERSION,
   purchaseStanding,
   STRIPE_API_VERSION,
   SUBSCRIBED,
@@ -414,6 +415,11 @@ billingTest(
     for (const invalid of [
       { ...event, livemode: true },
       { ...event, api_version: '2000-01-01' },
+      // Before the earliest version, or in another major release.
+      { ...event, api_version: '2026-09-30.endive' },
+      { ...event, api_version: '2026-10-28.dahlia' },
+      { ...event, api_version: '2027-03-31.zinnia' },
+      { ...event, api_version: null },
       { ...event, account: 'acct_other' },
     ]) {
       const s = f.dev.signed(invalid as typeof event);
@@ -422,6 +428,18 @@ billingTest(
       );
     }
     expect(event.api_version).toBe(STRIPE_API_VERSION);
+    // An endpoint at any version of the major release from the earliest on
+    // verifies, whichever monthly version the installed SDK pins.
+    for (const version of [
+      EARLIEST_STRIPE_API_VERSION,
+      '2026-12-16.endive',
+      STRIPE_API_VERSION,
+    ]) {
+      const s = f.dev.signed({ ...event, api_version: version });
+      await expect(
+        f.billing.verifyWebhook(s.body, s.signature),
+      ).resolves.toMatchObject({ id: event.id, api_version: version });
+    }
     f.time.advanceMilliseconds(301000);
     await expect(
       f.billing.webhook(signed.body, signed.signature),

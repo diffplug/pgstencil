@@ -5,7 +5,29 @@ import { token, type Time, type RandomSource } from 'pgstencil';
 import type { BillingDB } from './db.ts';
 export type { BillingDB } from './db.ts';
 export { Stripe };
+/** The API version the installed `stripe` SDK sends its requests at. */
 export const STRIPE_API_VERSION = Stripe.API_VERSION;
+/**
+ * The earliest Stripe API version whose webhook events `verifyWebhook`
+ * accepts: the version `stripe` 23.1, the bottom of the peer range, pins.
+ * Stripe's monthly versions within one major release (the name after the
+ * dot) add fields without breaking any, so this package reads only fields
+ * this version already renders and accepts every later version of the same
+ * major release. Raising it, or moving to another major release, is a
+ * breaking change: an application's webhook endpoint must be at or above it.
+ */
+export const EARLIEST_STRIPE_API_VERSION = '2026-10-28.endive';
+const API_VERSION = /^(\d{4}-\d{2}-\d{2})\.([a-z]+)$/;
+/**
+ * Whether `verifyWebhook` accepts an event rendered at `version`: the major
+ * release of `EARLIEST_STRIPE_API_VERSION`, dated on or after it. An
+ * application can check its webhook endpoint's version against it.
+ */
+export function acceptsStripeApiVersion(version: unknown): boolean {
+  const [, since, release] = API_VERSION.exec(EARLIEST_STRIPE_API_VERSION)!;
+  const match = typeof version === 'string' ? API_VERSION.exec(version) : null;
+  return !!match && match[2] === release && match[1]! >= since!;
+}
 /** Several Stripe Prices for one plan, and the server-side choice of which one checkout offers. */
 export interface PlanPrices {
   /** Every Price that grants this plan: the one offered now, earlier ones, and any later steps. */
@@ -1077,7 +1099,7 @@ export class Billing<P extends string = string> {
     }
     if (
       event.livemode !== this.config.live ||
-      event.api_version !== STRIPE_API_VERSION ||
+      !acceptsStripeApiVersion(event.api_version) ||
       event.account
     )
       throw new BillingError('Unexpected Stripe event configuration.', 400);

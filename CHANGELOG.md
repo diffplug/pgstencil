@@ -4,6 +4,12 @@ The three packages (`pgstencil`, `@pgstencil/auth`, `@pgstencil/stripe`) share o
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.5.2 (2026-11-28)
+
+Compatible changes: Stripe webhooks across a whole API major release, and a newer Better Auth.
+
 ### Changed
 
 - **`@pgstencil/stripe`: `verifyWebhook` accepts every Stripe API version of the `endive` major release**, where it accepted only the installed SDK's exact `STRIPE_API_VERSION`. Stripe's monthly versions within a major release add fields and break none, so a `stripe` minor or patch release is now a routine update: the webhook endpoint stays at its version, and no endpoint cut-over is needed. Nothing an application relied on is refused. The new export `STRIPE_API_RELEASE` (`'endive'`) names the accepted major release, so an application can check its endpoint's version in a test instead of pinning `stripe` with `~`; it can loosen that pin to `^23.1.0` and take `stripe` minor releases again. An endpoint moves only when a release changes `STRIPE_API_RELEASE`, which this changelog will record as breaking ([BILLING.md](BILLING.md#moving-to-a-new-stripe-api-version)).

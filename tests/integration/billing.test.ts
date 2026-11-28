@@ -8,7 +8,6 @@ import { connectDatabase } from '../../packages/pgstencil/src/database.ts';
 import {
   Billing,
   BillingError,
-  EARLIEST_STRIPE_API_VERSION,
   purchaseStanding,
   STRIPE_API_VERSION,
   SUBSCRIBED,
@@ -415,9 +414,8 @@ billingTest(
     for (const invalid of [
       { ...event, livemode: true },
       { ...event, api_version: '2000-01-01' },
-      // Before the earliest version, or in another major release.
-      { ...event, api_version: '2026-09-30.endive' },
-      { ...event, api_version: '2026-10-28.dahlia' },
+      // Another major release.
+      { ...event, api_version: '2026-08-26.dahlia' },
       { ...event, api_version: '2027-03-31.zinnia' },
       { ...event, api_version: null },
       { ...event, account: 'acct_other' },
@@ -428,10 +426,10 @@ billingTest(
       );
     }
     expect(event.api_version).toBe(STRIPE_API_VERSION);
-    // An endpoint at any version of the major release from the earliest on
-    // verifies, whichever monthly version the installed SDK pins.
+    // An endpoint at any version of the major release verifies, whichever
+    // monthly version the installed SDK pins.
     for (const version of [
-      EARLIEST_STRIPE_API_VERSION,
+      '2026-09-30.endive',
       '2026-12-16.endive',
       STRIPE_API_VERSION,
     ]) {

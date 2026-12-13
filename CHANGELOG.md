@@ -4,7 +4,9 @@ The three packages (`pgstencil`, `@pgstencil/auth`, `@pgstencil/stripe`) share o
 
 ## Unreleased
 
-Nothing yet.
+### Security
+
+- **`@pgstencil/stripe`: `verifyWebhook` and `webhook` refuse a bad signature with the fixed message `Invalid Stripe signature.`**, where the `BillingError` carried the Stripe SDK's own message. Since `stripe` 23.2.0 that message can state the configured webhook secret's length and last four characters, in answer to a header the sender controls. An application is affected if its webhook route returns the `BillingError`'s message and its lockfile resolves `stripe` to 23.2.0 or later, whichever `@pgstencil/stripe` it uses; until it upgrades, it should answer with the status alone. The disclosed characters are far too few to forge a signature, so rotating the secret is a precaution. The status is still 400; only an application that matched the old text needs to change.
 
 ## 0.5.2 (2026-11-28)
 

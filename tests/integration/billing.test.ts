@@ -438,10 +438,12 @@ billingTest(
         f.billing.verifyWebhook(s.body, s.signature),
       ).resolves.toMatchObject({ id: event.id, api_version: version });
     }
+    // The same delivery verifies until only the clock moves past the tolerance.
+    await f.billing.verifyWebhook(signed.body, signed.signature);
     f.time.advanceMilliseconds(301000);
     await expect(
       f.billing.webhook(signed.body, signed.signature),
-    ).rejects.toThrow('Timestamp');
+    ).rejects.toThrow('Invalid Stripe signature.');
   },
 );
 
@@ -458,7 +460,7 @@ billingTest(
     f.time.advanceMilliseconds(1000);
     await expect(
       f.billing.webhook(first.body, first.signature),
-    ).rejects.toThrow('Timestamp');
+    ).rejects.toThrow('Invalid Stripe signature.');
     // Stripe signs each delivery attempt when it sends it, so a retry of an
     // hours-old event carries a fresh timestamp; the ledger makes it a no-op.
     f.time.advanceHours(5);

@@ -591,6 +591,43 @@ billingTest(
 );
 
 billingTest(
+  'a refused signature answers with one fixed message that says nothing of the secret',
+  async ({ f }) => {
+    const { session } = await f.start();
+    f.dev.completeCheckout(session.id);
+    const { body, signature } = f.dev.signed(f.dev.events[0]!);
+    const t = Math.floor(f.time.now().getTime() / 1000);
+    const forged = `t=${t},v1=${'0'.repeat(64)}`;
+    // Debug metadata the Stripe SDK (23.2.0) reads from the sender's own
+    // header: a masked secret makes its message state the configured secret's
+    // length and last four characters, and a payload hash the body's.
+    const masked = `${forged},secret=****`;
+    for (const [content, header] of [
+      [body, masked],
+      [body, `${forged},payload=00000000`],
+      [body, forged],
+      [body, signature.replace(/t=\d+/, `t=${t - 301}`)],
+      [body, 'not a signature'],
+      [body, ''],
+      ['', signature],
+    ] as const)
+      for (const refuse of [
+        () => f.billing.verifyWebhook(content, header),
+        () => f.billing.webhook(content, header),
+      ]) {
+        const error = await refuse().catch((e: unknown) => e);
+        expect(error, header).toBeInstanceOf(BillingError);
+        expect(error, header).toMatchObject({
+          message: 'Invalid Stripe signature.',
+          status: 400,
+        });
+        // Nor does it carry the SDK's error along for a serializer to find.
+        expect(error, header).not.toHaveProperty('cause');
+      }
+  },
+);
+
+billingTest(
   'webhook diagnostics name an event only once it verifies, and never carry a body, signature, secret or message',
   async ({ f }) => {
     const { session } = await f.start();

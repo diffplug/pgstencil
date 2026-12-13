@@ -128,10 +128,10 @@ suites under `tests/` — including what they do _not_ cover. Ask at least:
   commits, and `cancelCheckout` and `replace` racing a completion in Stripe.
   Check that every Stripe write is either keyed by a value committed first or
   safe to repeat.
-- **Does a billing error path leak?** `verifyWebhook` puts the Stripe SDK's
-  message into the `BillingError` an adapter may return to the sender; follow
-  every error `webhook` raises to `diagnostic`, and look for a path that
-  serializes a body, a header, a secret or a message.
+- **Does a billing error path leak?** An adapter may return a `BillingError`'s
+  message to the sender, so each must be this package's own fixed text, never
+  the Stripe SDK's; follow every error `webhook` raises to `diagnostic`, and
+  look for a path that serializes a body, a header, a secret or a message.
 - **Does a billing test pin what its bullet claims, or only what StripeDev
   allows?** `packages/stripe/src/testing.ts` is a simplified Stripe; a test
   whose assertion holds only because the simulator cannot produce the bad case

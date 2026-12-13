@@ -1077,11 +1077,11 @@ export class Billing<P extends string = string> {
         Stripe.createSubtleCryptoProvider(),
         this.time.now().getTime(),
       );
-    } catch (error) {
-      throw new BillingError(
-        error instanceof Error ? error.message : 'Invalid Stripe signature.',
-        400,
-      );
+    } catch {
+      // Never the SDK's message: an adapter may return this one to the sender,
+      // and the SDK's can state the configured secret's length and last four
+      // characters when the sender's header asks for it.
+      throw new BillingError('Invalid Stripe signature.', 400);
     }
     if (
       event.livemode !== this.config.live ||

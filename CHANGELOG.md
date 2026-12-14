@@ -4,7 +4,9 @@ The three packages (`pgstencil`, `@pgstencil/auth`, `@pgstencil/stripe`) share o
 
 ## Unreleased
 
-Nothing yet.
+### Changed
+
+- Repository checks clean up their own disposable database services on exit. Development databases keep their existing volumes. The Compose health check polls less often after startup.
 
 ## 0.5.3 (2026-12-13)
 

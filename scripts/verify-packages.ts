@@ -10,6 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { projectRoot } from '../packages/pgstencil/src/paths.ts';
+import setup from './test-services.ts';
 
 const directory = await mkdtemp(join(tmpdir(), 'pgstencil-packed-'));
 await mkdir(join(directory, 'vendor'));
@@ -280,16 +281,21 @@ for (const name of ['pgstencil', '@pgstencil/auth', '@pgstencil/stripe']) {
 }
 execFileSync('pnpm', ['exec', 'tsc'], { cwd: directory, stdio: 'inherit' });
 // Share only Docker service state, never workspace code or module resolution.
-execFileSync(process.execPath, ['out/verify.js'], {
-  cwd: directory,
-  stdio: 'inherit',
-  env: { ...process.env, PGSTENCIL_PROJECT_ROOT: projectRoot },
-});
-// The packed generators, with the consumer's kysely-codegen, must reproduce
-// this workspace's committed schema dump and declarations byte for byte.
-execFileSync(join(directory, 'node_modules/.bin/pgstencil'), ['verify'], {
-  cwd: directory,
-  stdio: 'inherit',
-  env: { ...process.env, PGSTENCIL_PROJECT_ROOT: projectRoot },
-});
+const teardown = setup();
+try {
+  execFileSync(process.execPath, ['out/verify.js'], {
+    cwd: directory,
+    stdio: 'inherit',
+    env: { ...process.env, PGSTENCIL_PROJECT_ROOT: projectRoot },
+  });
+  // The packed generators, with the consumer's kysely-codegen, must reproduce
+  // this workspace's committed schema dump and declarations byte for byte.
+  execFileSync(join(directory, 'node_modules/.bin/pgstencil'), ['verify'], {
+    cwd: directory,
+    stdio: 'inherit',
+    env: { ...process.env, PGSTENCIL_PROJECT_ROOT: projectRoot },
+  });
+} finally {
+  await teardown();
+}
 console.log(`Independent installed consumer: ${directory}`);

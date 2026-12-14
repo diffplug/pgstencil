@@ -20,6 +20,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { findingsFirst } from './audit-findings-first.mjs';
+
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const workflow = readFileSync(
   join(repo, '.github/workflows/security-audit.yml'),
@@ -85,7 +87,7 @@ const workflowRunBlock = (source, stepName) =>
 const publishedSinks = workflowBlock(
   workflow,
   'Archive audit transcript',
-  'path',
+  'SINKS',
 )
   .split('\n')
   .map((line) => line.trim().replace('${{ runner.temp }}/', ''))
@@ -101,10 +103,11 @@ function fixture(t) {
   const dir = tempDir(t, 'pgstencil-audit-');
   mkdirSync(join(dir, 'bin'));
   mkdirSync(join(dir, 'scripts'));
-  copyFileSync(
-    join(repo, 'scripts/clamp-issue-body.mjs'),
-    join(dir, 'scripts/clamp-issue-body.mjs'),
-  );
+  for (const script of ['clamp-issue-body', 'audit-findings-first'])
+    copyFileSync(
+      join(repo, `scripts/${script}.mjs`),
+      join(dir, `scripts/${script}.mjs`),
+    );
   const env = {
     ...process.env,
     PATH: `${join(dir, 'bin')}:${process.env.PATH}`,
@@ -331,6 +334,224 @@ test('reporting: with no open issue a new one is filed under the label', (t) => 
     /\[security-audit\] FAIL on \d{4}-\d{2}-\d{2}/,
   );
   assert.ok(create.includes('security-audit-failure'), create.join(' '));
+});
+
+/** A report the shape of the one whose only finding was cut off its issue. */
+const longReport = [
+  'VERDICT: FAIL',
+  '',
+  '### FAIL IF results',
+  '',
+  ...Array.from(
+    { length: 400 },
+    (_, i) => `- clause ${i} — PASS. ${'evidence '.repeat(12)}`,
+  ),
+  '- the broken clause — FAIL. `index.ts:1`',
+  '- the unreachable clause — UNVERIFIABLE. No daemon.',
+  '',
+  '### Qualitative findings',
+  '',
+  '**BLOCKER — the finding itself.**',
+  '',
+  SENTINEL,
+  '',
+].join('\n');
+
+test('reporting: what did not pass survives the clamp, ahead of what did', (t) => {
+  const { dir, env } = fixture(t);
+  ghStub(dir, false);
+  assert.ok(longReport.length > 40_000);
+  writeFileSync(join(dir, 'audit-report.md'), longReport);
+  const url = 'https://example.invalid/report';
+  const result = spawnSync('bash', ['-c', reporting], {
+    cwd: dir,
+    env: { ...env, REPORT_URL: url },
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 1, result.stderr);
+  const body = readFileSync(join(dir, 'audit-comment.md'), 'utf8');
+  const order = [
+    'VERDICT: FAIL',
+    'the broken clause — FAIL',
+    'the unreachable clause — UNVERIFIABLE',
+    'BLOCKER — the finding itself',
+    '- clause 0 — PASS',
+    `[whole report](${url})`,
+  ].map((text) => body.indexOf(text));
+  assert.ok(!order.includes(-1), order.join(' '));
+  assert.deepEqual(
+    order,
+    order.toSorted((a, b) => a - b),
+  );
+  // The step log is public.
+  for (const text of ['broken clause', 'BLOCKER'])
+    assert.ok(!(result.stdout + result.stderr).includes(text), text);
+});
+
+test('findings first drops no line, and leaves an unfamiliar report alone', () => {
+  const reordered = findingsFirst(longReport).split('\n');
+  for (const line of longReport.split('\n'))
+    assert.ok(reordered.includes(line), line);
+  for (const report of ['', 'garbled\nevidence\n', 'VERDICT: FAIL\n'])
+    assert.equal(findingsFirst(report), report);
+});
+
+const EMBARGO = 'diffplug/pgstencil-embargo';
+
+/** The text of one workflow step, comments aside. */
+function stepText(stepName) {
+  const lines = workflow.split('\n');
+  const { at, indent } = findStep(lines, stepName);
+  const end = lines.findIndex(
+    (line, i) => i > at && line.search(/\S/) === indent && /^\s*- /.test(line),
+  );
+  return lines
+    .slice(at, end < 0 ? undefined : end)
+    .filter((line) => !line.trim().startsWith('#'))
+    .join('\n');
+}
+
+// This repository is public, its issues and artifacts with it, so every step
+// that handles what the audit found writes to the private one only.
+test('the report, the transcript and the issue go only to the embargo repository', () => {
+  const embargoSteps = [
+    'Verify the embargo repository is reachable and private',
+    'Archive audit transcript',
+    'Surface result, file or close issue',
+  ];
+  for (const name of embargoSteps) {
+    const step = stepText(name);
+    assert.ok(
+      step.includes('GH_TOKEN: ${{ secrets.AUDIT_EMBARGO_TOKEN }}'),
+      name,
+    );
+    assert.ok(step.includes(`GH_REPO: ${EMBARGO}\n`), name);
+    assert.ok(!step.includes('github.token'), name);
+    assert.ok(!/--repo\b|\s-R\b/.test(step), name);
+  }
+  const code = workflow
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('#'))
+    .join('\n');
+  // No other step, the agent's included, holds that token.
+  assert.equal(
+    code.split('secrets.AUDIT_EMBARGO_TOKEN').length - 1,
+    embargoSteps.length,
+  );
+  assert.ok(!code.includes('upload-artifact'));
+  assert.ok(
+    !/^\s+[a-z-]+: write\b/m.test(code),
+    'the workflow token is read-only',
+  );
+  // The check comes before the audit has anything to lose.
+  assert.ok(
+    code.indexOf(embargoSteps[0]) < code.indexOf('Audit against SECURITY.md'),
+  );
+});
+
+for (const [name, answer, status] of [
+  ['a private embargo repository', "process.stdout.write('true\\n')", 0],
+  ['a public embargo repository', "process.stdout.write('false\\n')", 1],
+  ['an unusable token', 'process.exit(1)', 1],
+]) {
+  test(`preflight: ${name} ${status ? 'stops' : 'lets'} the audit${status ? '' : ' start'}`, (t) => {
+    const { dir, env } = fixture(t);
+    stub(dir, 'gh', answer);
+    const result = spawnSync(
+      'bash',
+      [
+        '-ec',
+        workflowRunBlock(
+          workflow,
+          'Verify the embargo repository is reachable and private',
+        ),
+      ],
+      { cwd: dir, env: { ...env, GH_REPO: EMBARGO }, encoding: 'utf8' },
+    );
+    assert.equal(result.status, status, result.stderr);
+    assert.equal(result.stdout.includes('::error::'), status === 1);
+  });
+}
+
+/** Run the archive step against a `gh` whose first `failures` calls fail. */
+function archive(t, files, failures = 0) {
+  const { dir, env } = fixture(t);
+  for (const [name, content] of Object.entries(files))
+    writeFileSync(join(dir, name), content);
+  stub(dir, 'sleep', '');
+  stub(
+    dir,
+    'gh',
+    `
+      const fs = require('node:fs');
+      const args = process.argv.slice(2);
+      const request = JSON.parse(fs.readFileSync(args[args.indexOf('--input') + 1], 'utf8'));
+      fs.appendFileSync('gh-calls.jsonl', JSON.stringify({ args, request }) + '\\n');
+      const calls = fs.readFileSync('gh-calls.jsonl', 'utf8').trim().split('\\n').length;
+      if (calls <= ${failures}) { process.stdout.write('{"message":"conflict"}'); process.exit(1); }
+      process.stdout.write('https://example.invalid/' + args[3] + '\\n');
+    `,
+  );
+  const result = spawnSync(
+    'bash',
+    ['-ec', workflowRunBlock(workflow, 'Archive audit transcript')],
+    {
+      cwd: dir,
+      env: {
+        ...env,
+        GH_REPO: EMBARGO,
+        GITHUB_RUN_ATTEMPT: '1',
+        GITHUB_OUTPUT: join(dir, 'output'),
+        SINKS: `${publishedSinks.join('\n')}\n`,
+      },
+      encoding: 'utf8',
+    },
+  );
+  const output = existsSync(join(dir, 'output'))
+    ? readFileSync(join(dir, 'output'), 'utf8')
+    : '';
+  return { result, output, calls: ghCalls(dir) };
+}
+
+test('archive: each file is committed whole to the embargo repository and linked', (t) => {
+  const files = {
+    'claude-execution-output.json': `${'{"é":"transcript"}\n'.repeat(100_000)}`,
+    'audit-report.md': 'VERDICT: PASS\n',
+  };
+  const { result, output, calls } = archive(t, files);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(calls.length, 2);
+  for (const [i, name] of publishedSinks.entries()) {
+    const { args, request } = calls[i];
+    assert.match(
+      args.join(' '),
+      new RegExp(
+        `^api -X PUT repos/${EMBARGO}/contents/runs/\\d{4}-\\d{2}-\\d{2}-123-1/${name} `,
+      ),
+    );
+    assert.ok(
+      Buffer.from(request.content, 'base64').toString() === files[name],
+      name,
+    );
+    // The output names the reporting step reads.
+    const key = name.split('.')[0];
+    assert.match(output, new RegExp(`^${key}=https://\\S+/${name}$`, 'm'));
+    assert.ok(workflow.includes(`steps.archive.outputs.${key} }}`), key);
+  }
+});
+
+test('archive: a lost race is retried, a lasting failure is an annotation, a missing file neither', (t) => {
+  const files = { 'audit-report.md': 'VERDICT: PASS\n' };
+  const raced = archive(t, files, 1);
+  assert.equal(raced.result.status, 0, raced.result.stderr);
+  assert.equal(raced.calls.length, 2);
+  assert.match(raced.output, /^audit-report=https:/);
+  assert.ok(!raced.result.stdout.includes('::warning::'));
+  const lost = archive(t, files, 99);
+  assert.equal(lost.result.status, 0, lost.result.stderr);
+  assert.equal(lost.output, '');
+  assert.match(lost.result.stdout, /::warning::audit-report\.md/);
+  assert.equal(archive(t, {}).calls.length, 0);
 });
 
 test('redaction covers every published sink', (t) => {

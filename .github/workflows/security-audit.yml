@@ -9,6 +9,13 @@ name: security-audit
 # on that commit (`gh api repos/diffplug/pgstencil/commits/<sha>/check-runs`),
 # so the job id and its `name:` are both exactly `security-audit`. Renaming
 # either one silently breaks every consumer's verification.
+#
+# The check run is all this publishes. What the audit found goes to the private
+# diffplug/pgstencil-embargo, as an issue and an archived report, so a fix can
+# ship before the finding is public. That needs `AUDIT_EMBARGO_TOKEN` in the
+# `security-audit` environment: a fine-grained token for that one repository
+# with Contents and Issues read and write. It expires; the first step that uses
+# it fails by name when it has.
 
 on:
   schedule:
@@ -22,17 +29,16 @@ on:
 
 permissions:
   contents: read # checkout
-  actions: read # inspect deployment branch policies and link the transcript artifact
-  issues: write # file, append to and close the failure issue
+  actions: read # inspect deployment branch policies
 
 jobs:
   security-audit:
     name: security-audit
     runs-on: ubuntu-latest
-    # CLAUDE_CODE_OAUTH_TOKEN lives in this environment, not at repository
-    # scope. Its deployment-branch policy admits only `main`, which the
-    # `Protect main` ruleset reserves to pull requests, so a workflow pushed
-    # on any other branch, or a dispatch from one, never receives the token.
+    # CLAUDE_CODE_OAUTH_TOKEN and AUDIT_EMBARGO_TOKEN live in this environment,
+    # not at repository scope. Its deployment-branch policy admits only `main`,
+    # which the `Protect main` ruleset reserves to pull requests, so a workflow
+    # pushed on any other branch, or a dispatch from one, never receives them.
     environment:
       name: security-audit
     # Generous: the audit runs the integration suites against real Postgres
@@ -54,6 +60,18 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+
+      # Before the audit, not after: a finding with nowhere private to go would
+      # be lost, or worse, published. `private` is read live because it can be
+      # changed in the repository's settings without touching this file.
+      - name: Verify the embargo repository is reachable and private
+        env:
+          GH_TOKEN: ${{ secrets.AUDIT_EMBARGO_TOKEN }}
+          GH_REPO: diffplug/pgstencil-embargo
+        run: |
+          [ "$(gh api "repos/$GH_REPO" --jq .private)" = "true" ] && exit 0
+          echo "::error::AUDIT_EMBARGO_TOKEN is missing, expired or cannot read $GH_REPO, or that repository is not private; the audit has nowhere to report."
+          exit 1
 
       # Before the audit, not after: without the secret the agent never starts,
       # and the reporting step below would otherwise file an issue that says
@@ -113,8 +131,9 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
 
           # stdout is the transcript, not the log. The archive step publishes it
-          # after redaction; a public step log would carry raw `tool_result`
-          # bodies with no redaction pass in front of them.
+          # privately and after redaction; a public step log would carry raw
+          # `tool_result` bodies, findings included, with no redaction pass in
+          # front of them.
           #
           # A nonzero exit is an annotation, not the verdict. The verdict is the
           # report's own first line and its sentinel — an agent killed mid-run
@@ -130,10 +149,10 @@ jobs:
             > "$RUNNER_TEMP/claude-execution-output.json" \
             || echo "::error::claude exited nonzero; the report below is whatever it had written."
 
-      # Both sinks, not just the archive. `audit-report.md` is `cat` into a
-      # public issue, which outlives the artifact's 14 days, is indexed, and is
-      # emailed to subscribers — and the preamble asks for evidence as "command
-      # output", so it invites exactly the paste this guards against.
+      # Both sinks. The embargo repository is private, but its history is
+      # permanent and its issues are emailed to subscribers, and the preamble
+      # asks for evidence as "command output", so it invites exactly the paste
+      # this guards against.
       #
       # Fail closed. `Archive audit transcript` below is `if: always()` and does
       # not depend on this step's outcome, so a throwing redactor would
@@ -178,29 +197,61 @@ jobs:
             || { rm -f "$TRANSCRIPT" audit-report.md; exit 1; }
 
       # The transcript is the only record of what the audit actually did: its
-      # stdout never reaches the step log, and the runner is ephemeral. Uploaded
+      # stdout never reaches the step log, and the runner is ephemeral. Archived
       # unconditionally — a PASS transcript is the baseline you compare a bad
-      # one against. This repository is public, so the artifact is world
-      # readable; that is consistent with the reports already posted to public
-      # issues, and is why the redaction step above runs first.
+      # one against.
       #
-      # `if-no-files-found: warn` is load-bearing: a run that died before the
-      # agent started leaves neither file, and that must not fail the upload.
+      # Committed to the embargo repository, never uploaded as an artifact: this
+      # repository is public, so anyone signed in to GitHub can download its
+      # artifacts, and a finding would be published before its fix.
+      #
+      # A missing file is skipped: a run that died before the agent started
+      # leaves neither. A failed upload is an annotation, not the verdict; the
+      # check run a consumer reads says what the audit concluded. Retried,
+      # because two audits that finish together race for the branch (HTTP 409).
       - name: Archive audit transcript
+        id: archive
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: audit-transcript
-          path: |
+        env:
+          GH_TOKEN: ${{ secrets.AUDIT_EMBARGO_TOKEN }}
+          GH_REPO: diffplug/pgstencil-embargo
+          SINKS: |
             ${{ runner.temp }}/claude-execution-output.json
             audit-report.md
-          retention-days: 14
-          if-no-files-found: warn
+        run: |
+          DIR="runs/$(date -u +%Y-%m-%d)-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          REQUEST=$(mktemp)
+          while IFS= read -r file; do
+            [ -s "$file" ] || continue
+            name=$(basename "$file")
+            # Through files, not arguments: a transcript is over a megabyte.
+            jq -n --rawfile content "$file" --arg message "Audit run $GITHUB_RUN_ID: $name" \
+              '{message: $message, content: ($content | @base64)}' > "$REQUEST"
+            url=""
+            for try in 1 2 3; do
+              if url=$(gh api -X PUT "repos/$GH_REPO/contents/$DIR/$name" \
+                         --input "$REQUEST" --jq .content.html_url); then
+                break
+              fi
+              url=""
+              sleep $((try * 5))
+            done
+            if [ -n "$url" ]; then
+              echo "${name%%.*}=$url" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning::$name could not be archived in $GH_REPO."
+            fi
+          done <<< "$SINKS"
+          rm -f "$REQUEST"
 
       - name: Surface result, file or close issue
         if: always()
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.AUDIT_EMBARGO_TOKEN }}
+          # Every `gh issue` and `gh label` below acts on this repository.
+          GH_REPO: diffplug/pgstencil-embargo
+          REPORT_URL: ${{ steps.archive.outputs.audit-report }}
+          TRANSCRIPT_URL: ${{ steps.archive.outputs.claude-execution-output }}
         run: |
           set -eo pipefail
 
@@ -268,22 +319,6 @@ jobs:
             exit 0
           fi
 
-          # Deep-link the transcript so the issue points at the evidence rather
-          # than at a run page the reader has to dig through. The id lookup
-          # needs `actions: read`, which this job holds. Left empty when there
-          # is no artifact — a run cancelled on `timeout-minutes` never writes
-          # one, and those are exactly the runs a link to the run page would
-          # dead-end on, so both consumers below are gated rather than falling
-          # back.
-          ART_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
-                     --jq '.artifacts[] | select(.name == "audit-transcript") | .id' \
-                     2>/dev/null | head -n1 || true)
-          if [ -n "$ART_ID" ]; then
-            TRANSCRIPT_URL="$RUN_URL/artifacts/$ART_ID"
-          else
-            TRANSCRIPT_URL=""
-          fi
-
           # One note per condition that HOLDS, never one block per combination
           # of conditions. Prose proportional to combinations cannot be kept
           # correct by patching combinations: each time a gate widens, new
@@ -294,7 +329,7 @@ jobs:
           NOTES=$(mktemp)
           if [ "$FILE_VERDICT" = "MISSING" ]; then
             echo "::warning::No audit-report.md was produced."
-            echo "- **The audit produced no report.** \`audit-report.md\` was absent or empty, so the run ended before writing anything. The redactor deletes the report and the transcript when it throws; check that step's result as well as this run's \`audit-transcript\` artifact." >> "$NOTES"
+            echo "- **The audit produced no report.** \`audit-report.md\` was absent or empty, so the run ended before writing anything. The redactor deletes the report and the transcript when it throws; check that step's result." >> "$NOTES"
           fi
           if [ "$FILE_VERDICT" = "UNREADABLE" ]; then
             echo "::warning::audit-report.md has no VERDICT line."
@@ -319,6 +354,7 @@ jobs:
 
           {
             LINKS="[Run]($RUN_URL)"
+            [ -n "$REPORT_URL" ] && LINKS="$LINKS · [Report]($REPORT_URL)"
             [ -n "$TRANSCRIPT_URL" ] && LINKS="$LINKS · [Transcript]($TRANSCRIPT_URL)"
             echo "$HEADLINE $LINKS"
             echo
@@ -327,7 +363,8 @@ jobs:
               echo
             fi
             if [ -s "$REPORT" ]; then
-              cat "$REPORT"
+              # Findings ahead of passing checks: the clamp below keeps the head.
+              node scripts/audit-findings-first.mjs "$REPORT" || cat "$REPORT"
             fi
           } > audit-comment.md
           rm -f "$NOTES"
@@ -335,7 +372,7 @@ jobs:
           # Truncate before posting, non-fatally: GitHub rejects an over-long
           # body outright, which loses the whole finding.
           node scripts/clamp-issue-body.mjs audit-comment.md \
-            --note "The untruncated \`audit-report.md\` is in this run's \`audit-transcript\` artifact${TRANSCRIPT_URL:+ ([download]($TRANSCRIPT_URL))}." \
+            --note "${REPORT_URL:+The [whole report]($REPORT_URL) is archived in this repository.}" \
             || echo "clamp-issue-body.mjs failed; posting audit-comment.md unclamped." >&2
 
           EXISTING=$(gh issue list --label security-audit-failure \
@@ -356,4 +393,5 @@ jobs:
               --label security-audit-failure \
               --body-file audit-comment.md
           fi
+          echo "::error::The audit did not pass. Its report is in $GH_REPO, which is private."
           exit 1

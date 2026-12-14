@@ -57,7 +57,9 @@ The remaining bullets are read rather than run:
   `.github/workflows/check.yml` and `.github/workflows/security-audit.yml`.
   Check the triggers, the job names, `persist-credentials: false`, the
   permission blocks, the reporting step's verdict grammar, and that the
-  redaction step is present and covers every file the archive step publishes.
+  redaction step is present and covers every file the archive step publishes,
+  and that the report, the transcript and the failure issue go only to
+  `diffplug/pgstencil-embargo`.
 - The environment deployment-branch policy and the active rules for `main`
   require live GitHub API reads, not just workflow inspection. Run both `gh api`
   commands in `SECURITY.md` with `--paginate`; CI supplies `GH_TOKEN` and the

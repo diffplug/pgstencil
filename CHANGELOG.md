@@ -4,9 +4,19 @@ The three packages (`pgstencil`, `@pgstencil/auth`, `@pgstencil/stripe`) share o
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.5.3 (2026-12-13)
+
+A security fix for applications that return a refused webhook's error message, and a newer Better Auth.
+
 ### Security
 
 - **`@pgstencil/stripe`: `verifyWebhook` and `webhook` refuse a bad signature with the fixed message `Invalid Stripe signature.`**, where the `BillingError` carried the Stripe SDK's own message. Since `stripe` 23.2.0 that message can state the configured webhook secret's length and last four characters, in answer to a header the sender controls. An application is affected if its webhook route returns the `BillingError`'s message and its lockfile resolves `stripe` to 23.2.0 or later, whichever `@pgstencil/stripe` it uses; until it upgrades, it should answer with the status alone. The disclosed characters are far too few to forge a signature, so rotating the secret is a precaution. The status is still 400; only an application that matched the old text needs to change.
+
+### Changed
+
+- **`@pgstencil/auth` moves its exact Better Auth pin from 1.7.28 to 1.7.30**, and its `jose` range from `^6.2.18` to `^6.3.1`, which changes an application's lockfile and any dependency disclosure it publishes. Nearly all of Better Auth's fixes in that range are in features this package does not enable. One can show: a request for an email code that Better Auth could not store, such as one overlapping another request for the same address, now answers 500 `FAILED_TO_CREATE_VERIFICATION` and sends nothing, where it could answer 200 and send a code that never worked. Asking again sends a working code.
 
 ## 0.5.2 (2026-11-28)
 

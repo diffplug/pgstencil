@@ -32,8 +32,10 @@ printf 'VERDICT: INCONCLUSIVE\n\n### FAIL IF results\n\n' > <your report>
 ```
 
 Then append each check's line as you determine it, and each finding as you rate
-it, under `### FAIL IF results` (one line per check) and `### Qualitative
-findings` (severity-tagged). **Append; never rewrite the file whole.**
+it, under `### FAIL IF results` and `### Qualitative findings`
+(severity-tagged). A check is one line, `- <clause> — PASS. <evidence>`, with
+`FAIL` or `UNVERIFIABLE` in the same place: the reporting step lifts those two
+to the top of the issue. **Append; never rewrite the file whole.**
 
 **Its very first line must be literally `VERDICT: PASS`, `VERDICT: FAIL`, or
 `VERDICT: INCONCLUSIVE`** — nothing else on that line. The reporting step reads
@@ -58,5 +60,6 @@ unfinished; `PASS` only when every check was determined.
 
 Never print a secret value. Do not run `printenv` or `set -x`, and do not paste
 the contents of a credential file into your report — report its mode and
-location instead. This repository is public, and both your report and the
-session transcript are world-readable.
+location instead. Your report and the session transcript are archived in a
+private repository, but permanently. This repository is public: never post a
+finding to it, as an issue, a comment or anything else.

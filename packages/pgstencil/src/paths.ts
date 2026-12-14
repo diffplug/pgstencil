@@ -22,8 +22,28 @@ export function migrationsDirectory(root: string, configured: string) {
 export const projectConfig = readConfig(projectRoot);
 /** The configured migration sources, in order; `["migrations"]` by default. */
 export const defaultMigrations: readonly string[] = projectConfig.migrations;
-export const stateDirectory = join(projectRoot, '.pgstencil');
+// The test coordinator and its children share one disposable project. The
+// normal development project keeps its original name, state and volume.
+export function servicePaths(root: string, run?: string) {
+  const state = join(root, '.pgstencil');
+  const project = `pgstencil-${createHash('sha256').update(root).digest('hex').slice(0, 12)}`;
+  if (run !== undefined) {
+    if (!/^[a-f0-9]{32}$/.test(run))
+      throw new Error('Invalid PGSTENCIL_TEST_RUN');
+    return {
+      projectName: `${project}-test-${run}`,
+      stateDirectory: join(state, run),
+    };
+  }
+  return {
+    projectName: project,
+    stateDirectory: state,
+  };
+}
+export const { projectName, stateDirectory } = servicePaths(
+  projectRoot,
+  process.env.PGSTENCIL_TEST_RUN,
+);
 export const composeFile = existsSync(join(projectRoot, 'compose.yaml'))
   ? join(projectRoot, 'compose.yaml')
   : fileURLToPath(new URL('./compose.yaml', import.meta.url));
-export const projectName = `pgstencil-${createHash('sha256').update(projectRoot).digest('hex').slice(0, 12)}`;

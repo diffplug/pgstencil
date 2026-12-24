@@ -17,6 +17,12 @@ workflows:
   review-runs:
     enabled: false
 
+# Failures `tend check` reports that the maintainer chose to leave.
+checks:
+  accepted:
+    tag-protection: 'No tags here, and no workflow runs on one'
+    immutable-releases: 'No GitHub releases here; packages ship through npm'
+
 # The pinned Node and the dependencies, so a session starts able to run the
 # checks that need no Docker. Its sandbox cannot reach a Docker daemon.
 setup:

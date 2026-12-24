@@ -10,8 +10,8 @@ allowBuilds:
 
 # Ignore package versions published less than 1 day (1440 min) ago, so a
 # freshly published (possibly compromised or broken) release cannot enter an
-# install before it has had time to be caught. Mirrors the Renovate
-# minimumReleaseAge gating in .github/renovate.json.
+# install before it has had time to be caught. Minor and major updates wait
+# longer: .claude/skills/dependency-update/SKILL.md.
 minimumReleaseAge: 1440
 
 # Security overrides for tooling dependencies. They change only this checkout:

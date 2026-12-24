@@ -1,0 +1,34 @@
+bot_name: dormouse-bot
+
+# Dependency updates, PR review and mentions only. Issues are the
+# maintainer's to triage, and nothing here surveys the code: findings about
+# these packages stay private until a fix ships (SECURITY.md).
+workflows:
+  weekly:
+    # After the Sunday 15:00 UTC reset of the org's weekly Claude quota, and
+    # after Dormouse's and Selfie's weekly runs.
+    cron: '17 19 * * 0'
+  triage:
+    enabled: false
+  ci-failures:
+    enabled: false
+  notifications:
+    enabled: false
+  review-runs:
+    enabled: false
+
+# Failures `tend check` reports that the maintainer chose to leave.
+checks:
+  accepted:
+    tag-protection: 'No tags here, and no workflow runs on one'
+    immutable-releases: 'No GitHub releases here; packages ship through npm'
+
+# The pinned Node and the dependencies, so a session starts able to run the
+# checks that need no Docker. Its sandbox cannot reach a Docker daemon.
+setup:
+  - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+  - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+    with:
+      node-version-file: package.json
+      cache: pnpm
+  - run: pnpm install --frozen-lockfile

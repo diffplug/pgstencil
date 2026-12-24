@@ -253,7 +253,7 @@ importers:
         version: link:../../packages/pgstencil
       stripe:
         specifier: ^23.1.0
-        version: 23.3.0(@types/node@24.19.5)
+        version: 23.4.0(@types/node@24.19.5)
     devDependencies:
       node-pg-migrate:
         specifier: ^9.0.0
@@ -316,7 +316,7 @@ importers:
         version: link:../pgstencil
       stripe:
         specifier: ^23.1.0
-        version: 23.3.0(@types/node@24.19.5)
+        version: 23.4.0(@types/node@24.19.5)
 
 packages:
 
@@ -2510,8 +2510,8 @@ packages:
     resolution: {integrity: sha512-yDPMNjp4WyfYBkHnjIRLfca1i6KMyGCtsVgoKe/z1+6vukgaENdgGBZt+ZmKPc4gavvEZ5OgHfHdrazhgNyG7w==}
     engines: {node: '>=12'}
 
-  stripe@23.3.0:
-    resolution: {integrity: sha512-bRi5Ow6G0/d+S+lOhlLnpMUqg5j0ZmW/64/GO+Y37VuJghaRctpF0ypnUcC9WKlFczzyFOgZImZsEfR6PPXG6w==}
+  stripe@23.4.0:
+    resolution: {integrity: sha512-9TCSxe0M1pQheiq1CwF0at7AOLZn3FWQma5KOk3k239jNZRMbknTsMeNPQO2xCxXEzDAoYn9LNznScfroZq91A==}
     engines: {node: '>=20'}
     peerDependencies:
       '@types/node': '>=20'
@@ -4569,7 +4569,7 @@ snapshots:
     dependencies:
       ansi-regex: 6.3.0
 
-  stripe@23.3.0(@types/node@24.19.5):
+  stripe@23.4.0(@types/node@24.19.5):
     optionalDependencies:
       '@types/node': 24.19.5
 

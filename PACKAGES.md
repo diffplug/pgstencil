@@ -138,6 +138,12 @@ types, `EmailDev` and `escapeHtml` and imports no Node built-in. Better Auth
 answers a send request 200 whether or not delivery succeeded, so watch that
 diagnostic rather than the response.
 
+`otpLength` sets the code's digits: 8 by default, or 6 or 7. A code allows three
+guesses and an address is sent at most 20 codes in a day-long window that opens
+with its first code, so at six digits a window's guesses at one address succeed
+with odds of at most 60 in a million. Two windows can meet, so any 24 hours can
+hold up to twice that.
+
 Node hosts use `createAuthApp({databaseUrl, origin, secret, email, ...})` and call
 `close()` before returning their database lease. Serve `app.fetch` through
 `@hono/node-server`, passing its `env` along: the socket in `env.incoming` is the

@@ -159,7 +159,7 @@ Docker must be running; pgstencil does not install or launch Docker Desktop. If 
 
 ## Authentication
 
-`@pgstencil/auth` wraps Better Auth with a fixed policy: eight-digit email codes, Google, Apple, Facebook, GitHub and Microsoft sign-in, 24-hour database sessions, explicit CSRF tokens, database-backed rate limits shared across instances, and explicit or same-email account linking. [PACKAGES.md](PACKAGES.md#better-auth-integration) documents the options, [the example](examples/better-auth/README.md) the HTTP protocol and provider registration, and [SECURITY.md](SECURITY.md) every guarantee with the test that pins it.
+`@pgstencil/auth` wraps Better Auth with a fixed policy: eight-digit email codes (six or seven by option), Google, Apple, Facebook, GitHub and Microsoft sign-in, 24-hour database sessions, explicit CSRF tokens, database-backed rate limits shared across instances, and explicit or same-email account linking. [PACKAGES.md](PACKAGES.md#better-auth-integration) documents the options, [the example](examples/better-auth/README.md) the HTTP protocol and provider registration, and [SECURITY.md](SECURITY.md) every guarantee with the test that pins it.
 
 Email is delivered through an injected `EmailSender`; `@pgstencil/auth/postmark` is the provided production adapter, and `emailFrom` and `renderEmail` set the sender and wording. Passkeys, MFA, account recovery beyond email sign-in, and retention of expired auth rows are the application's.
 

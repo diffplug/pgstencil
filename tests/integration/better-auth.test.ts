@@ -30,6 +30,7 @@ async function fixture(
       | 'appName'
       | 'emailFrom'
       | 'renderEmail'
+      | 'otpLength'
       | 'diagnostics'
     >
   > = {},
@@ -429,6 +430,47 @@ test('email policy: distributed IPs cannot bypass cooldown, send quota or attemp
   ).toBe(200);
 });
 
+test('email policy: an address is sent at most twenty codes a day from any IP', async ({
+  onTestFinished,
+}) => {
+  const f = await fixture();
+  onTestFinished(() => f.close());
+  const email = 'daily@example.test';
+  const send = (i: number, to = email) =>
+    directPost(
+      f,
+      'email-otp/send-verification-otp',
+      { email: to, type: 'sign-in' },
+      `203.0.113.${i + 1}`,
+    );
+  // Four minutes apart stays inside the fifteen-minute budget.
+  for (let i = 0; i < 20; i++) {
+    expect((await send(i)).status).toBe(200);
+    f.time.advanceMilliseconds(4 * 60_000);
+  }
+  expect((await send(20)).status).toBe(429);
+  expect((await send(21, 'other@example.test')).status).toBe(200);
+  // The day runs from the first send, 80 minutes ago.
+  f.time.advanceMilliseconds((24 * 60 - 81) * 60_000);
+  expect((await send(22)).status).toBe(429);
+  f.time.advanceMilliseconds(60_000);
+  expect((await send(23)).status).toBe(200);
+});
+
+test('email policy: otpLength shortens the code, which still signs in', async ({
+  onTestFinished,
+}) => {
+  const f = await fixture(undefined, undefined, { otpLength: 6 });
+  onTestFinished(() => f.close());
+  const email = 'alice@example.test';
+  await f
+    .post('email-otp/send-verification-otp', { email, type: 'sign-in' })
+    .expect(200);
+  const otp = (await f.email.next()).text.match(/\b\d+\b/)![0];
+  expect(otp).toMatch(/^\d{6}$/);
+  await f.post('sign-in/email-otp', { email, otp }).expect(200);
+});
+
 const secret = 'better-auth-local-test-secret-32-characters';
 const hmac = async (purpose: string, value: string) =>
   (await import('node:crypto'))
@@ -740,7 +782,7 @@ test('auth surface: an allowlisted write with a non-JSON body answers 415', asyn
   expect(f.email.all()).toHaveLength(0);
 });
 
-test('auth options reject a non-canonical origin, a short secret and off-origin redirect paths', ({
+test('auth options reject a non-canonical origin, a short secret, off-origin redirect paths and an unsupported code length', ({
   onTestFinished,
 }) => {
   // Validation runs before any query; the pool never connects.
@@ -783,6 +825,10 @@ test('auth options reject a non-canonical origin, a short secret and off-origin 
     expect(() =>
       authOptions({ ...base, successPath: path, errorPath: path }),
     ).not.toThrow();
+  for (const otpLength of [0, 5, 6.5, 9, NaN, '6'] as never[])
+    expect(() => authOptions({ ...base, otpLength }), otpLength).toThrow(
+      'otpLength',
+    );
 });
 
 for (const policy of ['single', 'multiple'] as const)

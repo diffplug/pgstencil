@@ -4,8 +4,17 @@ The three packages (`pgstencil`, `@pgstencil/auth`, `@pgstencil/stripe`) share o
 
 ## Unreleased
 
+### Fixed
+
+- **`@pgstencil/auth`: Microsoft's verified email is recognized for personal accounts.** Microsoft documents the `xms_edov` claim as a boolean but sends personal accounts the string `"1"`, which counted as unverified: the sign-in was refused, or with `allowMissingEmail` became an account without an email. `true`, `1`, `"1"` and `"true"` now verify the address, and no other value does. An account already created without an email keeps none.
+
+### Added
+
+- **`@pgstencil/auth`: `otpLength`** on `createAuthApp` and `createBetterAuthWorker` sets the email code's length to 6, 7 or 8 digits. The default is still 8.
+
 ### Changed
 
+- **`@pgstencil/auth` sends an address at most 20 email codes a day**, counted from the first, as well as five per fifteen minutes. The next request answers the same 429 as the other limits. This bounds the guesses at one address, and also means someone who requests 20 codes for an address stops its email sign-in until that day ends; provider sign-in is unaffected. Rows in `pgstencil_auth_limits` are now kept for a day instead of fifteen minutes.
 - Repository checks clean up their own disposable database services on exit. Development databases keep their existing volumes. The Compose health check polls less often after startup.
 
 ## 0.5.3 (2026-12-13)

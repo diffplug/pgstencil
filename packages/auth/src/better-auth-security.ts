@@ -145,6 +145,8 @@ export const authSecurityHeaders: MiddlewareHandler = async (c, next) => {
   );
 };
 
+const dayMs = 24 * 60 * 60_000;
+
 export function protectAuth(
   app: Hono,
   options: {
@@ -274,7 +276,8 @@ export function protectAuth(
         ))
       )
         return c.json({ message: 'Please wait before trying again.' }, 429);
-      await sql`DELETE FROM pgstencil_auth_limits WHERE started_at < ${new Date(Date.now() - 15 * 60_000)}`.execute(
+      // Keep every row for the longest window below, or its count restarts.
+      await sql`DELETE FROM pgstencil_auth_limits WHERE started_at < ${new Date(Date.now() - dayMs)}`.execute(
         options.database,
       );
       const key = keyed(options.secret, 'email-rate', email);
@@ -286,7 +289,10 @@ export function protectAuth(
           `${send ? 'send' : 'verify'}:${key}`,
           send ? 5 : 15,
           15 * 60_000,
-        ));
+        )) &&
+        // Each code allows three guesses, so this bounds each window's guesses at an address.
+        (!send ||
+          (await consume(options.database, `send-day:${key}`, 20, dayMs)));
       if (!allowed)
         return c.json({ message: 'Please wait before trying again.' }, 429);
     }

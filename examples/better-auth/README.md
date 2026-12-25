@@ -52,6 +52,7 @@ internal address never reaches Stripe.
   use purpose-separated HMAC-SHA256 storage with the application secret.
 - Atomic Postgres counters enforce a one-minute per-email resend cooldown,
   five sends and fifteen verification submissions per email per fifteen minutes,
+  twenty sends per email per day,
   plus IP budgets and Better Auth's stricter short-window IP limits. Counter
   keys contain keyed hashes rather than raw emails/IPs; expired counters are pruned.
 - Each browser obtains `GET /api/auth/csrf`, then supplies `X-CSRF-Token` on
@@ -177,7 +178,8 @@ and email scopes; there is no Graph photo request or offline access.
 Signatures, audience, expiration, nonce and the tenant-specific issuer are checked
 before reading claims. Stable identities include both `tid` and `oid`.
 An email can join an existing account only with `email_verified: true`,
-`xms_edov: true`, or membership in the verified email claims. Ordinary `email`
+an affirmative `xms_edov` (`true`, or the `"1"` that personal accounts send), or
+membership in the verified email claims. Ordinary `email`
 and `preferred_username` are insufficient. Request `email` and `xms_edov` as
 optional ID-token claims in the app registration. With `allowMissingEmail`,
 missing/unverified email becomes a provider-only account without a code prompt.

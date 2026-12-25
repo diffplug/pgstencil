@@ -305,7 +305,8 @@ export function socialProviders(
               const email = profile.email;
               const verified =
                 profile.email_verified === true ||
-                profile.xms_edov === true ||
+                // Typed as a boolean, but personal accounts send the string "1".
+                [true, 1, '1', 'true'].includes(profile.xms_edov) ||
                 [
                   profile.verified_primary_email,
                   profile.verified_secondary_email,

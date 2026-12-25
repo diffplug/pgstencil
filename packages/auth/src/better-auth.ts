@@ -185,6 +185,12 @@ export interface AuthOptions {
   renderEmail?: (
     input: SignInEmailInput,
   ) => EmailMessage | Promise<EmailMessage>;
+  /**
+   * Digits in an emailed sign-in code; defaults to 8. An address is sent at
+   * most 20 codes in each day-long window, with three guesses each, so a
+   * window's guesses succeed with odds of at most 60 in a million at 6 digits.
+   */
+  otpLength?: 6 | 7 | 8;
   successPath?: string;
   errorPath?: string;
 }
@@ -245,6 +251,9 @@ export function authOptions(options: AuthOptions): BetterAuthOptions {
     throw new Error('Auth requires a canonical origin');
   if (options.secret.length < 32)
     throw new Error('Auth secret must contain at least 32 characters');
+  const otpLength = options.otpLength ?? 8;
+  if (![6, 7, 8].includes(otpLength))
+    throw new Error('Auth otpLength must be 6, 7 or 8');
   for (const path of [options.successPath ?? '/', options.errorPath ?? '/']) {
     if (
       !path.startsWith('/') ||
@@ -473,7 +482,7 @@ export function authOptions(options: AuthOptions): BetterAuthOptions {
           ]
         : []),
       emailOTP({
-        otpLength: 8,
+        otpLength,
         expiresIn: otpExpiresInSeconds,
         allowedAttempts: 3,
         storeOTP: {

@@ -1031,6 +1031,41 @@ for (const oauthFirst of [false, true])
     ).toEqual([{ id }]);
   });
 
+test('Microsoft xms_edov verifies an email in every encoding Microsoft sends, and no other value does', async ({
+  onTestFinished,
+}) => {
+  const f = await fixture('single', 'same-email', {
+    trustedEmailProviders: ['microsoft'],
+    allowMissingEmail: true,
+  });
+  onTestFinished(() => f.close());
+  const email = 'player@example.test';
+  for (const [xms_edov, expected] of [
+    [true, email],
+    [1, email],
+    ['1', email],
+    ['true', email],
+    [false, null],
+    [0, null],
+    ['0', null],
+    ['false', null],
+    ['', null],
+    [null, null],
+    [['1'], null],
+  ]) {
+    const browser = await f.browser();
+    await login(f, browser, 'microsoft', {
+      email,
+      // A new person each time: a returning one keeps the first email.
+      subject: crypto.randomUUID(),
+      claims: { xms_edov },
+    });
+    expect((await session(browser))!.user.email, JSON.stringify(xms_edov)).toBe(
+      expected,
+    );
+  }
+});
+
 test('Microsoft tenant identity and unverified email cannot capture another account', async ({
   onTestFinished,
 }) => {

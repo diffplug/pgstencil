@@ -40,6 +40,7 @@ export function createBetterAuthWorker<E extends BetterAuthWorkerBindings>(
     | 'rememberLoginMethod'
     | 'appName'
     | 'renderEmail'
+    | 'otpLength'
     | 'successPath'
     | 'errorPath'
   > & {

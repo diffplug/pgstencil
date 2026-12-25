@@ -290,7 +290,7 @@ export function protectAuth(
           send ? 5 : 15,
           15 * 60_000,
         )) &&
-        // Each code allows three guesses, so this bounds a day's guesses at an address.
+        // Each code allows three guesses, so this bounds each window's guesses at an address.
         (!send ||
           (await consume(options.database, `send-day:${key}`, 20, dayMs)));
       if (!allowed)

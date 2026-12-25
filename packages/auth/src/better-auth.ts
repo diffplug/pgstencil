@@ -187,8 +187,8 @@ export interface AuthOptions {
   ) => EmailMessage | Promise<EmailMessage>;
   /**
    * Digits in an emailed sign-in code; defaults to 8. An address is sent at
-   * most 20 codes a day with three guesses each, so a day's guesses succeed
-   * with odds of at most 60 in a million at 6 digits.
+   * most 20 codes in each day-long window, with three guesses each, so a
+   * window's guesses succeed with odds of at most 60 in a million at 6 digits.
    */
   otpLength?: 6 | 7 | 8;
   successPath?: string;

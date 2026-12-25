@@ -4,6 +4,10 @@ The three packages (`pgstencil`, `@pgstencil/auth`, `@pgstencil/stripe`) share o
 
 ## Unreleased
 
+## 0.5.4 (2026-12-24)
+
+Microsoft sign-in works for personal accounts, email codes have a daily limit, and their length is an option.
+
 ### Fixed
 
 - **`@pgstencil/auth`: Microsoft's verified email is recognized for personal accounts.** Microsoft documents the `xms_edov` claim as a boolean but sends personal accounts the string `"1"`, which counted as unverified: the sign-in was refused, or with `allowMissingEmail` became an account without an email. `true`, `1`, `"1"` and `"true"` now verify the address, and no other value does. An account already created without an email keeps none.

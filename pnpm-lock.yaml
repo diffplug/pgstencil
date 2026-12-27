@@ -187,7 +187,6 @@ overrides:
   cheerio>parse5: ^8.1.1
   parse5-htmlparser2-tree-adapter>parse5: ^8.1.1
   parse5-parser-stream>parse5: ^8.1.1
-  archiver-utils>glob: ^14.0.0
 
 importers:
 

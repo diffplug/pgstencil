@@ -4,6 +4,10 @@ The three packages (`pgstencil`, `@pgstencil/auth`, `@pgstencil/stripe`) share o
 
 ## Unreleased
 
+### Changed
+
+- **`@pgstencil/auth` moves its exact Better Auth pin from 1.7.30 to 1.7.32**, which changes an application's lockfile and any dependency disclosure it publishes. Nearly all of Better Auth's fixes in that range are in features this package does not enable or routes it does not serve, including the Email OTP `verifyEmail` change that Better Auth's notes mark as action required. One can show: a provider sign-in whose state Better Auth could not store now fails with Better Auth's `Unable to create verification` error instead of the raw database error; both answer 500.
+
 ## 0.5.4 (2026-12-24)
 
 Microsoft sign-in works for personal accounts, email codes have a daily limit, and their length is an option.

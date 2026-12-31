@@ -151,7 +151,12 @@ Each checkout has a development Compose project name derived from its absolute p
 
 This repository's Vitest coordinator, schema and type checks, and packed-package verification each allocate a separate Compose project on first use. Workers and child processes share that run's templates. Teardown removes only that run's containers, network and disposable volume, including after a failed check. Watch mode keeps them until exit. Unit tests need no Docker. Closing a fixture tells IntegreSQL to recreate its dirty clone.
 
-Development and the standalone CLI keep the checkout's services until `pnpm db:stop`. IntegreSQL's coordinator cache is in memory, so a coordinator restart rebuilds the template cache; the persistent development database survives `db:stop`. Cleanup commands refuse when they observe live application database connections. Run cleanup while test runners and development servers are stopped, never alongside a new allocation.
+Development and the standalone CLI keep the checkout's services until `pnpm db:stop`. IntegreSQL's coordinator cache is in memory, so a coordinator restart rebuilds the template cache; the persistent development database survives `db:stop`. Two kinds of leftovers are removed automatically whenever pgstencil next runs:
+
+- **Deleted checkouts.** Each use records the checkout's path under `~/.local/state/pgstencil/checkouts` (or `$XDG_STATE_HOME`). When a recorded path no longer exists and was last used over a day ago, its containers, network and volume are removed, including its development database. Paths on removable mounts (`/Volumes`, `/media`, `/mnt`, `/run/media`) are left alone.
+- **Idle templates.** A template and its clones are dropped after an hour without use, unless something is connected to them. The next use rebuilds it.
+
+Cleanup commands refuse when they observe live application database connections. Run cleanup while test runners and development servers are stopped, never alongside a new allocation.
 
 The configured pool supports 40 test databases per fingerprint, with Postgres capped at 200 connections and each Kysely pool capped at two. [The suite](tests/integration/parallel.test.ts) exercises 20 simultaneous applications plus two independent Node processes. Tests assert unique ports/databases, deterministic identical outputs, isolated writes/time/randomness/email, and correct cleanup. `pnpm test --reporter=verbose --disableConsoleIntercept` exposes the concurrent fixture timing.
 

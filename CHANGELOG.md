@@ -4,6 +4,12 @@ The three packages (`pgstencil`, `@pgstencil/auth`, `@pgstencil/stripe`) share o
 
 ## Unreleased
 
+### Changed
+
+- **Local services clean up after themselves.** Using `pgstencil/database` or the CLI now removes the containers, network and volume, **including the development database**, of any checkout whose directory no longer exists and which last used pgstencil more than a day ago. Only checkouts that have run this version are known; remove older leftovers once with `docker volume ls` and `docker volume rm`. Paths under `/Volumes`, `/media`, `/mnt` and `/run/media` are never treated as deleted. Moving a checkout already started a new development database; the one at the old path is now eventually deleted, so copy out anything you need first.
+- Test templates unused for an hour are dropped, with their clones, when another is prepared. Each migration edit used to leave up to 330 MB behind until `pgstencil gc`.
+- The bundled Compose file caps Postgres's write-ahead log at about 128 MB. Running services pick it up after `pgstencil stop`; an application with its own `compose.yaml` can add `-c max_wal_size=128MB`.
+
 ## 0.5.4 (2026-12-24)
 
 Microsoft sign-in works for personal accounts, email codes have a daily limit, and their length is an option.

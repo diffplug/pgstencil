@@ -7,6 +7,7 @@ export { connectDatabase, queryDatabase, withClient } from './postgres.ts';
 import { migrate, migrationFingerprint, readMigrations } from './migrations.ts';
 import { withProcessLock } from './lock.ts';
 import { importPeer } from './peer.ts';
+import { removeAbandoned } from './abandoned.ts';
 import {
   composeFile,
   projectName,
@@ -68,6 +69,9 @@ export function ensureServices(): Promise<Services> {
         'pgstencil/database',
         () => import('testcontainers'),
       );
+      // A disposable test run is removed by the coordinator that started it.
+      if (process.env.PGSTENCIL_TEST_RUN === undefined)
+        await removeAbandoned(projectRoot);
       const statePath = join(stateDirectory, 'services.json');
       try {
         const state = JSON.parse(await readFile(statePath, 'utf8')) as Services;
@@ -140,6 +144,100 @@ function hostUrl(services: Services, database: string): string {
   return url.toString();
 }
 let composeSource: Promise<string> | undefined;
+/** Each template keeps up to 40 clones of about 8 MB; rebuilding takes seconds. */
+const TEMPLATE_IDLE = '1 hour';
+let swept = false;
+/**
+ * Drops the templates and clones of fingerprints nobody has used for a while,
+ * which every migration edit or branch switch leaves behind.
+ */
+async function dropIdleTemplates(
+  services: Services,
+  admin: pg.Client,
+): Promise<void> {
+  // A fingerprint without a ready row is either being initialized, which its
+  // lock shows, or was abandoned part way.
+  const idle = `
+    SELECT hash, array_agg(datname::text) AS databases
+    FROM (
+      SELECT datname, substring(datname from '^integresql_(?:template|test)_([0-9a-f]{32})(?:_[0-9]+)?$') AS hash
+      FROM pg_database
+    ) AS found
+    WHERE hash IS NOT NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM pgstencil_ready_templates AS ready
+        WHERE ready.hash = found.hash AND ready.used_at > now() - interval '${TEMPLATE_IDLE}')
+    GROUP BY hash
+    HAVING NOT EXISTS (
+      SELECT 1 FROM pg_stat_activity WHERE datname = ANY(array_agg(found.datname)))`;
+  for (const { hash } of (await admin.query<{ hash: string }>(idle)).rows) {
+    const key = `pgstencil-template-${hash}`;
+    const lock = await admin.query<{ locked: boolean }>(
+      'SELECT pg_try_advisory_lock(hashtext($1)) AS locked',
+      [key],
+    );
+    if (!lock.rows[0]!.locked) continue;
+    try {
+      // Someone may have used it before the lock was ours.
+      const still = await admin.query<{ databases: string[] }>(
+        `SELECT * FROM (${idle}) AS idle WHERE hash=$1`,
+        [hash],
+      );
+      if (!still.rows.length) continue;
+      await admin.query('DELETE FROM pgstencil_ready_templates WHERE hash=$1', [
+        hash,
+      ]);
+      // IntegreSQL forgets its templates on restart, so a 404 is expected and
+      // the databases it no longer knows are dropped directly.
+      const response = await api(services, `/templates/${hash}`, 'DELETE');
+      if (response.status !== 404) await requireOk(response);
+      for (const database of still.rows[0]!.databases)
+        await admin.query(
+          `DROP DATABASE IF EXISTS ${pg.escapeIdentifier(database)}`,
+        );
+    } finally {
+      await admin.query('SELECT pg_advisory_unlock(hashtext($1))', [key]);
+    }
+  }
+}
+/** Makes `hash` ready under its lock; true when it had to be built. */
+async function initializeTemplate(
+  services: Services,
+  admin: pg.Client,
+  hash: string,
+  files: Awaited<ReturnType<typeof readMigrations>>,
+): Promise<boolean> {
+  let response = await api(services, '/templates', 'POST', { hash });
+  if (response.status === 423) {
+    const ready = await admin.query(
+      'SELECT hash FROM pgstencil_ready_templates WHERE hash=$1',
+      [hash],
+    );
+    if (ready.rowCount) {
+      await requireOk(await api(services, `/templates/${hash}`, 'PUT'));
+      return false;
+    }
+    await requireOk(await api(services, `/templates/${hash}`, 'DELETE'));
+    response = await api(services, '/templates', 'POST', { hash });
+  }
+  await admin.query('DELETE FROM pgstencil_ready_templates WHERE hash=$1', [
+    hash,
+  ]);
+  await requireOk(response);
+  const template = (await response.json()) as DatabaseHandle;
+  try {
+    await migrate(hostUrl(services, template.database.config.database), files);
+    await admin.query(
+      'INSERT INTO pgstencil_ready_templates (hash) VALUES ($1) ON CONFLICT DO NOTHING',
+      [hash],
+    );
+    await requireOk(await api(services, `/templates/${hash}`, 'PUT'));
+  } catch (error) {
+    await api(services, `/templates/${hash}`, 'DELETE').catch(() => {});
+    throw error;
+  }
+  return true;
+}
 export async function prepareTemplate(
   directory: string | readonly string[] = defaultMigrations,
 ): Promise<{ services: Services; hash: string }> {
@@ -166,38 +264,20 @@ export async function prepareTemplate(
     await admin.query(
       'CREATE TABLE IF NOT EXISTS pgstencil_ready_templates (hash text PRIMARY KEY)',
     );
+    // Added after the table shipped; existing rows count as used just now.
+    await admin.query(
+      'ALTER TABLE pgstencil_ready_templates ADD COLUMN IF NOT EXISTS used_at timestamptz NOT NULL DEFAULT now()',
+    );
     await admin.query('COMMIT');
-    let response = await api(services, '/templates', 'POST', { hash });
-    if (response.status === 423) {
-      const ready = await admin.query(
-        'SELECT hash FROM pgstencil_ready_templates WHERE hash=$1',
-        [hash],
-      );
-      if (ready.rowCount) {
-        await requireOk(await api(services, `/templates/${hash}`, 'PUT'));
-        return { services, hash };
-      }
-      await requireOk(await api(services, `/templates/${hash}`, 'DELETE'));
-      response = await api(services, '/templates', 'POST', { hash });
-    }
-    await admin.query('DELETE FROM pgstencil_ready_templates WHERE hash=$1', [
-      hash,
-    ]);
-    await requireOk(response);
-    const template = (await response.json()) as DatabaseHandle;
-    try {
-      await migrate(
-        hostUrl(services, template.database.config.database),
-        files,
-      );
-      await admin.query(
-        'INSERT INTO pgstencil_ready_templates VALUES ($1) ON CONFLICT DO NOTHING',
-        [hash],
-      );
-      await requireOk(await api(services, `/templates/${hash}`, 'PUT'));
-    } catch (error) {
-      await api(services, `/templates/${hash}`, 'DELETE').catch(() => {});
-      throw error;
+    const created = await initializeTemplate(services, admin, hash, files);
+    await admin.query(
+      'UPDATE pgstencil_ready_templates SET used_at=now() WHERE hash=$1',
+      [hash],
+    );
+    if (created || !swept) {
+      swept = true;
+      // Housekeeping never fails the caller; the next process tries again.
+      await dropIdleTemplates(services, admin).catch(() => {});
     }
   } finally {
     await admin.end();
@@ -224,13 +304,13 @@ export async function allocateDatabase(
       if (closed) return;
       closed = true;
       await lifetime.end();
-      await requireOk(
-        await api(
-          services,
-          `/templates/${hash}/tests/${allocation.id}/recreate`,
-          'POST',
-        ),
+      const recreated = await api(
+        services,
+        `/templates/${hash}/tests/${allocation.id}/recreate`,
+        'POST',
       );
+      // An idle template can be dropped once this lease disconnects.
+      if (recreated.status !== 404) await requireOk(recreated);
     },
   };
 }

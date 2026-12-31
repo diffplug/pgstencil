@@ -5,7 +5,8 @@ services:
       POSTGRES_USER: pgstencil
       POSTGRES_PASSWORD: pgstencil-local-only
       POSTGRES_DB: postgres
-    command: [postgres, -c, max_connections=200]
+    # Every clone is written through the WAL, which otherwise grows to 1 GB.
+    command: [postgres, -c, max_connections=200, -c, max_wal_size=128MB]
     volumes: [postgres-18-data:/var/lib/postgresql]
     ports: ['127.0.0.1::5432']
     healthcheck:

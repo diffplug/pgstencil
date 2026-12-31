@@ -26,3 +26,9 @@ overrides:
   cheerio>parse5: ^8.1.1
   parse5-htmlparser2-tree-adapter>parse5: ^8.1.1
   parse5-parser-stream>parse5: ^8.1.1
+  # GHSA-ph72-6qx5-m2gq and GHSA-w4g8-mp59-hhc3. Remove once node-pg-migrate
+  # accepts glob ^15.0.14.
+  node-pg-migrate>glob: ^15.0.14
+  # GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w and
+  # GHSA-25qv-j4h4-x525. Remove once miniflare depends on ws ^8.23.4.
+  miniflare>ws: ^8.23.4

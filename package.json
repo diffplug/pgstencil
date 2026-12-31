@@ -2,7 +2,7 @@
   "name": "pgstencil-workspace",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.29.0",
+  "packageManager": "pnpm@12.30.1",
   "devEngines": {
     "runtime": {
       "name": "node",
@@ -44,7 +44,7 @@
     "@types/supertest": "^7.0.0",
     "@types/turndown": "^5.0.0",
     "esbuild": "^0.28.2",
-    "miniflare": "5.20261207.1",
+    "miniflare": "5.20261217.1",
     "prettier": "^3.6.0",
     "supertest": "^7.2.0",
     "tsx": "^4.20.0",

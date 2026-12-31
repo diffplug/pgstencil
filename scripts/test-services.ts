@@ -12,6 +12,8 @@ export default function setup() {
   const run = randomBytes(16).toString('hex');
   const previous = process.env.PGSTENCIL_TEST_RUN;
   process.env.PGSTENCIL_TEST_RUN = run;
+  // parallel.test.ts holds 20 databases at once, beside three other workers.
+  process.env.PGSTENCIL_POOL_SIZE ??= '32';
   return async () => {
     if (previous === undefined) delete process.env.PGSTENCIL_TEST_RUN;
     else process.env.PGSTENCIL_TEST_RUN = previous;

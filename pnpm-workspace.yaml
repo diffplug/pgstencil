@@ -15,8 +15,7 @@ allowBuilds:
 minimumReleaseAge: 1440
 
 # Security overrides for tooling dependencies. They change only this checkout:
-# cheerio and testcontainers are optional peers, and an application resolves
-# its own copies.
+# cheerio is an optional peer, and an application resolves its own copy.
 overrides:
   # GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff. Remove once
   # css-select and cheerio-select accept css-what ^8.1.0.
@@ -27,11 +26,8 @@ overrides:
   cheerio>parse5: ^8.1.1
   parse5-htmlparser2-tree-adapter>parse5: ^8.1.1
   parse5-parser-stream>parse5: ^8.1.1
-  # GHSA-3g3m-2fjr-6pw4, and GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4 in the
-  # minimatch glob 10 brings, and GHSA-ph72-6qx5-m2gq and GHSA-w4g8-mp59-hhc3 in
-  # glob 14 itself. Remove once archiver-utils and node-pg-migrate accept glob
-  # ^15.0.14.
-  archiver-utils>glob: ^15.0.14
+  # GHSA-ph72-6qx5-m2gq and GHSA-w4g8-mp59-hhc3. Remove once node-pg-migrate
+  # accepts glob ^15.0.14.
   node-pg-migrate>glob: ^15.0.14
   # GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w and
   # GHSA-25qv-j4h4-x525. Remove once miniflare depends on ws ^8.23.4.

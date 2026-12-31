@@ -4,6 +4,15 @@ The three packages (`pgstencil`, `@pgstencil/auth`, `@pgstencil/stripe`) share o
 
 ## Unreleased
 
+## 0.6.0 (2026-12-31)
+
+Local database services use far less disk and remove their own leftovers. Two changes can affect an application's development setup or tests; nothing here changes a deployed application's API or schema:
+
+- A suite that keeps more than about six test databases open at once must set `PGSTENCIL_POOL_SIZE`.
+- Deleting or moving a checkout now eventually deletes its development database.
+
+After upgrading, run `pgstencil stop` once in each checkout whose services are running, so that they restart with the new limits. It keeps the development database.
+
 ### Changed
 
 - **`@pgstencil/auth` moves its exact Better Auth pin from 1.7.30 to 1.7.32**, which changes an application's lockfile and any dependency disclosure it publishes. Nearly all of Better Auth's fixes in that range are in features this package does not enable or routes it does not serve, including the Email OTP `verifyEmail` change that Better Auth's notes mark as action required. One can show: a provider sign-in whose state Better Auth could not store now fails with Better Auth's `Unable to create verification` error instead of the raw database error; both answer 500.

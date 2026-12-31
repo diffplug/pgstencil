@@ -144,7 +144,7 @@ function hostUrl(services: Services, database: string): string {
   return url.toString();
 }
 let composeSource: Promise<string> | undefined;
-/** Each template keeps up to 40 clones of about 8 MB; rebuilding takes seconds. */
+/** Each template keeps a full pool of clones at about 8 MB each; rebuilding takes seconds. */
 const TEMPLATE_IDLE = '1 hour';
 let swept = false;
 /**
@@ -289,7 +289,10 @@ export async function allocateDatabase(
 ): Promise<DatabaseLease> {
   const { services, hash } = await prepareTemplate(directory);
   const response = await api(services, `/templates/${hash}/tests`);
-  await requireOk(response);
+  if (!response.ok)
+    throw new Error(
+      `No test database became free (IntegreSQL ${response.status}: ${await response.text()}). If more are open at once than the pool holds, close some or raise PGSTENCIL_POOL_SIZE, then run \`pgstencil stop\` to apply it`,
+    );
   const allocation = (await response.json()) as Allocation;
   const url = hostUrl(services, allocation.database.config.database);
   const lifetime = new pg.Client({ connectionString: url });

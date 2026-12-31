@@ -7,6 +7,10 @@ The three packages (`pgstencil`, `@pgstencil/auth`, `@pgstencil/stripe`) share o
 ### Changed
 
 - **`@pgstencil/auth` moves its exact Better Auth pin from 1.7.30 to 1.7.32**, which changes an application's lockfile and any dependency disclosure it publishes. Nearly all of Better Auth's fixes in that range are in features this package does not enable or routes it does not serve, including the Email OTP `verifyEmail` change that Better Auth's notes mark as action required. One can show: a provider sign-in whose state Better Auth could not store now fails with Better Auth's `Unable to create verification` error instead of the raw database error; both answer 500.
+- **Local services clean up after themselves.** Using `pgstencil/database` or the CLI now removes the containers, network and volume, **including the development database**, of any checkout whose directory no longer exists and which last used pgstencil more than a day ago. Only checkouts that have run this version are known; remove older leftovers once with `docker volume ls` and `docker volume rm`. Paths under `/Volumes`, `/media`, `/mnt` and `/run/media` are never treated as deleted. Moving a checkout already started a new development database; the one at the old path is now eventually deleted, so copy out anything you need first.
+- Test templates unused for an hour are dropped, with their clones, when another is prepared. Each migration edit used to leave up to 330 MB behind until `pgstencil gc`.
+- **The bundled test database pool holds 8 databases instead of 40.** IntegreSQL fills the pool whatever the tests need. A suite that keeps more than about six databases open at once should set `PGSTENCIL_POOL_SIZE`; one that needs more than the pool holds waits, then fails after 45 seconds with a message naming the setting. Running services keep the old size until `pgstencil stop`.
+- The bundled Compose file caps Postgres's write-ahead log at about 128 MB. Running services pick it up after `pgstencil stop`; an application with its own `compose.yaml` can add `-c max_wal_size=128MB`.
 
 ## 0.5.4 (2026-12-24)
 

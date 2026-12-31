@@ -158,7 +158,7 @@ async function dropIdleTemplates(
   // A fingerprint without a ready row is either being initialized, which its
   // lock shows, or was abandoned part way.
   const idle = `
-    SELECT hash, array_agg(datname::text) AS databases
+    SELECT hash
     FROM (
       SELECT datname, substring(datname from '^integresql_(?:template|test)_([0-9a-f]{32})(?:_[0-9]+)?$') AS hash
       FROM pg_database
@@ -179,7 +179,7 @@ async function dropIdleTemplates(
     if (!lock.rows[0]!.locked) continue;
     try {
       // Someone may have used it before the lock was ours.
-      const still = await admin.query<{ databases: string[] }>(
+      const still = await admin.query(
         `SELECT * FROM (${idle}) AS idle WHERE hash=$1`,
         [hash],
       );
@@ -191,9 +191,14 @@ async function dropIdleTemplates(
       // the databases it no longer knows are dropped directly.
       const response = await api(services, `/templates/${hash}`, 'DELETE');
       if (response.status !== 404) await requireOk(response);
-      for (const database of still.rows[0]!.databases)
+      // Listed only now: IntegreSQL may have been finishing a clone until then.
+      const left = await admin.query<{ datname: string }>(
+        "SELECT datname FROM pg_database WHERE datname ~ ('^integresql_(template|test)_' || $1 || '(_[0-9]+)?$')",
+        [hash],
+      );
+      for (const { datname } of left.rows)
         await admin.query(
-          `DROP DATABASE IF EXISTS ${pg.escapeIdentifier(database)}`,
+          `DROP DATABASE IF EXISTS ${pg.escapeIdentifier(datname)}`,
         );
     } finally {
       await admin.query('SELECT pg_advisory_unlock(hashtext($1))', [key]);

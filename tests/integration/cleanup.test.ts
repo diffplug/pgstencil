@@ -104,8 +104,18 @@ test('idle templates are dropped with their clones unless a lease is open', asyn
 
   await lease.close();
   await expire();
-  await prepareTemplate(await source('third'));
-  expect(await databases()).toBe(0);
+  // IntegreSQL recreates the released clone in the background, so one can
+  // appear just after a sweep; the next sweep removes it.
+  let sweep = 0;
+  await expect
+    .poll(
+      async () => {
+        await prepareTemplate(await source(`later_${sweep++}`));
+        return databases();
+      },
+      { timeout: 20_000, interval: 250 },
+    )
+    .toBe(0);
 
   const rebuilt = await allocateDatabase(join(directory, 'idle'));
   onTestFinished(() => rebuilt.close());
